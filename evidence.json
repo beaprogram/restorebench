@@ -1,0 +1,15 @@
+{
+  "machine": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "initial_backup_ms": 395.97,
+  "initial_restore_ms": 68.38,
+  "initial_source_bytes": 33554432,
+  "initial_chunk_bytes_written": 16777216,
+  "initial_payload_savings_percent": 50,
+  "restore_mib_per_second": 468.0,
+  "visible_snapshots_after_sigkill": 1,
+  "snapshots_after_resume": 2,
+  "resumed_chunk_reuses": 36,
+  "restored_files_verified": 2,
+  "corrupt_restore_published": false,
+  "corruption_detected": true
+}
