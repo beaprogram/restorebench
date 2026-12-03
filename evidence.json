@@ -1,15 +1,75 @@
 {
   "machine": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
-  "initial_backup_ms": 395.97,
-  "initial_restore_ms": 68.38,
+  "initial_backup_ms": 329.47,
+  "initial_restore_ms": 58.45,
   "initial_source_bytes": 33554432,
   "initial_chunk_bytes_written": 16777216,
   "initial_payload_savings_percent": 50,
-  "restore_mib_per_second": 468.0,
+  "restore_mib_per_second": 547.5,
   "visible_snapshots_after_sigkill": 1,
   "snapshots_after_resume": 2,
   "resumed_chunk_reuses": 36,
   "restored_files_verified": 2,
   "corrupt_restore_published": false,
-  "corruption_detected": true
+  "corruption_detected": true,
+  "full_copy_comparison": {
+    "fixture": "two 32 MiB snapshots, two identical files initially and one changed 1 MiB chunk",
+    "trials": 3,
+    "medians": {
+      "deduplicated": {
+        "payload_bytes_after_two_snapshots": 17825792,
+        "first_backup_ms": 210.3,
+        "second_backup_ms": 62.92,
+        "verified_restore_mib_per_second": 637.36
+      },
+      "full_copy": {
+        "payload_bytes_after_two_snapshots": 67108864,
+        "first_backup_ms": 25.54,
+        "second_backup_ms": 26.09,
+        "verified_restore_mib_per_second": 1261.73
+      }
+    },
+    "observations": {
+      "deduplicated": [
+        {
+          "payload_bytes_after_two_snapshots": 17825792,
+          "first_backup_ms": 193.37,
+          "second_backup_ms": 62.92,
+          "verified_restore_mib_per_second": 637.36
+        },
+        {
+          "payload_bytes_after_two_snapshots": 17825792,
+          "first_backup_ms": 210.3,
+          "second_backup_ms": 59.03,
+          "verified_restore_mib_per_second": 682.09
+        },
+        {
+          "payload_bytes_after_two_snapshots": 17825792,
+          "first_backup_ms": 258.65,
+          "second_backup_ms": 131.12,
+          "verified_restore_mib_per_second": 606.28
+        }
+      ],
+      "full_copy": [
+        {
+          "payload_bytes_after_two_snapshots": 67108864,
+          "first_backup_ms": 26.97,
+          "second_backup_ms": 26.09,
+          "verified_restore_mib_per_second": 1236.35
+        },
+        {
+          "payload_bytes_after_two_snapshots": 67108864,
+          "first_backup_ms": 23.51,
+          "second_backup_ms": 25.93,
+          "verified_restore_mib_per_second": 1330.02
+        },
+        {
+          "payload_bytes_after_two_snapshots": 67108864,
+          "first_backup_ms": 25.54,
+          "second_backup_ms": 26.34,
+          "verified_restore_mib_per_second": 1261.73
+        }
+      ]
+    }
+  }
 }

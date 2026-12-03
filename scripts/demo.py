@@ -1,10 +1,12 @@
 """Exercise the compiled CLI in a disposable repository."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import random
 import shutil
+from statistics import median
 import subprocess
 import sys
 import tempfile
@@ -23,6 +25,101 @@ def write_bytes(path, mib, seed):
     with path.open("wb") as stream:
         for _ in range(mib):
             stream.write(generator.randbytes(1024 * 1024))
+
+
+def full_copy(source, output, expected=None):
+    """Copy and hash the bytes without filesystem cloning or application deduplication."""
+    output.mkdir()
+    manifest = {}
+    for entry in sorted(source.iterdir()):
+        checksum = hashlib.sha256()
+        with entry.open("rb") as src, (output / entry.name).open("wb") as dst:
+            while block := src.read(1024 * 1024):
+                checksum.update(block)
+                dst.write(block)
+            dst.flush()
+            os.fsync(dst.fileno())
+        manifest[entry.name] = checksum.hexdigest()
+    if expected is not None:
+        assert manifest == expected
+    fd = os.open(output, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return manifest
+
+
+def benchmark(root):
+    """Measure both engines against fresh copies of the same two-snapshot fixture."""
+    values = {name: [] for name in ("deduplicated", "full_copy")}
+    for trial in range(3):
+        with tempfile.TemporaryDirectory(dir=root) as workspace:
+            directory = Path(workspace)
+            source, vault = directory / "source", directory / "vault"
+            duplicate, measured = source / "copy.bin", {}
+            source.mkdir()
+            write_bytes(source / "original.bin", 16, 513)
+            shutil.copyfile(source / "original.bin", duplicate)
+
+            def command(action, *args):
+                return json.loads(subprocess.check_output(
+                    [str(binary), action, "--repo", str(vault), *map(str, args)], text=True))
+
+            def record(name, action):
+                start = time.perf_counter()
+                result = action()
+                measured[name] = time.perf_counter() - start
+                return result
+
+            def initial_dedup():
+                return record("dedup_initial", lambda: command("backup", "--source", source))
+
+            def initial_copy():
+                return record("copy_initial", lambda: full_copy(source, directory / "full-first"))
+
+            if trial % 2 == 0:
+                initial_dedup()
+                initial_copy()
+            else:
+                initial_copy()
+                initial_dedup()
+
+            with duplicate.open("r+b") as stream:
+                stream.seek(5 * 1024 * 1024)
+                stream.write(random.Random(778).randbytes(1024 * 1024))
+            if trial % 2 == 0:
+                latest = record("dedup_changed", lambda: command("backup", "--source", source))
+                expected = record("copy_changed", lambda: full_copy(source, directory / "full-second"))
+            else:
+                expected = record("copy_changed", lambda: full_copy(source, directory / "full-second"))
+                latest = record("dedup_changed", lambda: command("backup", "--source", source))
+            dedup_restore = lambda: command("restore", "--id", latest["id"], "--out", directory / "restored-dedup")
+            copy_restore = lambda: full_copy(directory / "full-second", directory / "restored-copy", expected)
+            if trial % 2 == 0:
+                record("dedup_restore", dedup_restore)
+                record("copy_restore", copy_restore)
+            else:
+                record("copy_restore", copy_restore)
+                record("dedup_restore", dedup_restore)
+            assert {path.name: file_hash(path) for path in (directory / "restored-dedup").iterdir()} == expected
+            chunk_bytes = sum(path.stat().st_size for path in (vault / "objects").glob("*/*") if not path.name.startswith("."))
+            full_bytes = sum(path.stat().st_size for label in ("full-first", "full-second") for path in (directory / label).iterdir())
+            assert chunk_bytes == 17 * 1024 * 1024 and full_bytes == 64 * 1024 * 1024
+            for name, prefix, size in (("deduplicated", "dedup", chunk_bytes), ("full_copy", "copy", full_bytes)):
+                values[name].append({
+                    "payload_bytes_after_two_snapshots": size,
+                    "first_backup_ms": round(measured[prefix + "_initial"] * 1000, 2),
+                    "second_backup_ms": round(measured[prefix + "_changed"] * 1000, 2),
+                    "verified_restore_mib_per_second": round(32 / measured[prefix + "_restore"], 2),
+                })
+    return {
+        "fixture": "two 32 MiB snapshots, two identical files initially and one changed 1 MiB chunk",
+        "trials": 3,
+        "medians": {name: {key: median(run[key] for run in tests) for key in tests[0]}
+                    for name, tests in values.items()},
+        "observations": values,
+    }
 
 
 def demo(root):
@@ -89,4 +186,9 @@ def demo(root):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="restorebench-demo-") as directory:
-        print(json.dumps(demo(Path(directory)), indent=2))
+        root = Path(directory)
+        recovery = root / "recovery"
+        recovery.mkdir()
+        result = demo(recovery)
+        result["full_copy_comparison"] = benchmark(root)
+        print(json.dumps(result, indent=2))

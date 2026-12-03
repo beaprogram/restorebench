@@ -28,3 +28,16 @@ The repository and source must be separate directory trees. Restore publishes in
 Fixed-size chunks are hashed with SHA-256, written to a temporary file, synced, and moved into the chunk store. SQLite publishes a manifest only after every referenced chunk has been written or verified. Identical manifests share an ID. A restore reads and hashes each chunk and verifies each reconstructed file. It stages output alongside the destination and uses the platform's no-replace directory rename to publish. A corrupt or interrupted restore leaves its final destination absent.
 
 [Measured local demonstration](evidence.json)
+
+## Full-copy comparison
+
+The demo runs three trials against the same two-snapshot fixture. Each snapshot contains 32 MiB. Two files share all chunks in the first snapshot, and the second changes one 1 MiB chunk. The full-copy baseline writes and hashes each file for each snapshot. Both restore paths verify file hashes. Payload sizes exclude metadata, and the recorded wall times include each tool's normal startup and I/O.
+
+| Metric | RestoreBench | Full-copy baseline |
+|---|---:|---:|
+| Payload after two snapshots | 17 MiB | 64 MiB |
+| Median initial backup | 210.30 ms | 25.54 ms |
+| Median second backup | 62.92 ms | 26.09 ms |
+| Median verified restore | 637.36 MiB/s | 1,261.73 MiB/s |
+
+This fixture saved 73.4% of payload storage. The timing result also shows the extra work involved in chunk storage on this machine. [All three trial measurements](evidence.json)
